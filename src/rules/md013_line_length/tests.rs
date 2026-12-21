@@ -12695,3 +12695,111 @@ fn front_matter_non_finite_numbers_do_not_disable_wrapping() {
         assert_front_matter_idempotent(&rule, &fixed);
     }
 }
+
+const LONG_TASK: &str =
+    "- [ ] fispa: read the latest FISPA spec, paying attention to the cooling requirements (due 12-31)\n";
+
+fn task_list_items_rule(task_list_items: bool, reflow: bool, reflow_mode: ReflowMode) -> MD013LineLength {
+    MD013LineLength::from_config_struct(MD013Config {
+        task_list_items,
+        reflow,
+        reflow_mode,
+        ..Default::default()
+    })
+}
+
+#[test]
+fn task_list_items_are_exempt_only_when_disabled_under_obsidian() {
+    for (flavor, enabled, expected) in [
+        (MarkdownFlavor::Obsidian, false, 0),
+        (MarkdownFlavor::Obsidian, true, 1),
+        (MarkdownFlavor::Standard, false, 1),
+    ] {
+        let ctx = LintContext::new(LONG_TASK, flavor, None);
+        let warnings = task_list_items_rule(enabled, false, ReflowMode::Default)
+            .check(&ctx)
+            .unwrap();
+        assert_eq!(warnings.len(), expected, "{flavor:?}, task-list-items = {enabled}");
+    }
+}
+
+#[test]
+fn task_list_items_exemption_covers_task_forms_and_nothing_else() {
+    let rule = task_list_items_rule(false, false, ReflowMode::Default);
+    let text = "word ".repeat(20);
+    for (prefix, expected) in [
+        ("- [x] ", 0),
+        ("* [/] ", 0),
+        ("+ [-] ", 0),
+        ("1. [ ] ", 0),
+        ("-   [ ] ", 0),
+        ("-\t[ ] ", 0),
+        ("> - [ ] ", 0),
+        ("- parent\n  - [ ] ", 0),
+        ("- parent\n\t- [ ] ", 0),
+        ("- ", 1),
+        ("- []", 1),
+        ("- [ab] ", 1),
+        ("- [x]", 1),
+        ("[ ] ", 1),
+        ("- [ ] task\n\n  ", 1),
+    ] {
+        let content = format!("{prefix}{text}end\n");
+        let ctx = LintContext::new(&content, MarkdownFlavor::Obsidian, None);
+        assert_eq!(rule.check(&ctx).unwrap().len(), expected, "{content:?}");
+    }
+}
+
+#[test]
+fn task_list_items_exemption_is_ignored_by_strict() {
+    let rule = MD013LineLength::from_config_struct(MD013Config {
+        task_list_items: false,
+        strict: true,
+        ..Default::default()
+    });
+    let ctx = LintContext::new(LONG_TASK, MarkdownFlavor::Obsidian, None);
+    assert_eq!(rule.check(&ctx).unwrap().len(), 1);
+}
+
+#[test]
+fn task_list_items_exemption_keeps_reflow_off_tasks() {
+    let prose = "word ".repeat(20);
+    let tasks = format!("{LONG_TASK}- [/] First sentence. Second one, which {prose}ends.\n  - [ ] nested {prose}end\n");
+    let quoted = format!("> {LONG_TASK}");
+    for mode in [
+        ReflowMode::Default,
+        ReflowMode::Normalize,
+        ReflowMode::SentencePerLine,
+        ReflowMode::SentencePack,
+        ReflowMode::SemanticLineBreaks,
+    ] {
+        let rule = task_list_items_rule(false, true, mode);
+        for content in [&tasks, &quoted] {
+            let ctx = LintContext::new(content, MarkdownFlavor::Obsidian, None);
+            assert_eq!(rule.check(&ctx).unwrap(), vec![], "{mode:?}: {content}");
+            assert_eq!(&rule.fix(&ctx).unwrap(), content, "{mode:?}");
+        }
+    }
+
+    // Plain items and paragraphs around the task still wrap.
+    let content = format!("{prose}end\n\n- {prose}end\n{LONG_TASK}- {prose}end\n  - [ ] nested {prose}end\n");
+    let ctx = LintContext::new(&content, MarkdownFlavor::Obsidian, None);
+    let fixed = task_list_items_rule(false, true, ReflowMode::Default)
+        .fix(&ctx)
+        .unwrap();
+    let long: Vec<&str> = fixed.lines().filter(|line| line.len() > 80).collect();
+    assert_eq!(
+        long,
+        [LONG_TASK.trim_end(), format!("  - [ ] nested {prose}end").as_str()]
+    );
+}
+
+#[test]
+fn task_list_items_can_be_set_inline() {
+    for key in ["task-list-items", "task_list_items"] {
+        let content = format!("<!-- rumdl-configure-file {{\"MD013\": {{\"{key}\": false}}}} -->\n\n{LONG_TASK}");
+        let ctx = LintContext::new(&content, MarkdownFlavor::Obsidian, None);
+        let warnings = MD013LineLength::default().check(&ctx).unwrap();
+        assert_eq!(warnings, vec![], "{key}");
+    }
+}

@@ -123,6 +123,14 @@ pub struct MD013Config {
     #[serde(default = "default_blockquotes")]
     pub blockquotes: bool,
 
+    /// Check task list items (`- [ ] task`) for line length (default: true).
+    ///
+    /// Only the `obsidian` flavor honors `false`. Obsidian task plugins read a
+    /// task from a single line, so the line holding the checkbox is then not
+    /// reported, and reflow leaves the item as written.
+    #[serde(default = "default_task_list_items", alias = "task_list_items")]
+    pub task_list_items: bool,
+
     /// Strict mode - disables exceptions for URLs, etc. (default: false)
     #[serde(default)]
     pub strict: bool,
@@ -314,6 +322,10 @@ fn default_blockquotes() -> bool {
     true
 }
 
+fn default_task_list_items() -> bool {
+    true
+}
+
 fn default_require_sentence_capital() -> bool {
     true
 }
@@ -343,6 +355,7 @@ impl Default for MD013Config {
             front_matter: false,
             paragraphs: default_paragraphs(),
             blockquotes: default_blockquotes(),
+            task_list_items: default_task_list_items(),
             strict: false,
             stern: false,
             ignore_link_urls: default_ignore_link_urls(),

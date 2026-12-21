@@ -90,6 +90,30 @@ fn is_potential_mdg_step(ctx: &crate::lint_context::LintContext, line_num: usize
     !item.is_ordered() && matches!(item.marker_char(), Some('*' | '-' | '+'))
 }
 
+/// Whether the 1-indexed line opens a task list item that `task-list-items =
+/// false` exempts. Obsidian accepts any single character as a checkbox state.
+fn is_exempt_task_item(ctx: &crate::lint_context::LintContext, config: &MD013Config, line_num: usize) -> bool {
+    if config.task_list_items || ctx.flavor != crate::config::MarkdownFlavor::Obsidian {
+        return false;
+    }
+    let Some(info) = ctx.line_info(line_num) else {
+        return false;
+    };
+    let Some(item) = info.list_item.as_deref() else {
+        return false;
+    };
+    let mut content = info
+        .content(ctx.content)
+        .get(item.content_column..)
+        .unwrap_or_default()
+        .trim_start()
+        .chars();
+    content.next() == Some('[')
+        && content.next().is_some()
+        && content.next() == Some(']')
+        && content.next().is_some_and(char::is_whitespace)
+}
+
 /// One flag per line of the document: whether a GFM reader takes the line for
 /// part of a table, the header line, the delimiter row under it, or a body
 /// row after that, up to a blank line or the next block.
@@ -365,6 +389,7 @@ impl MD013LineLength {
                 front_matter: false,
                 paragraphs: true,  // Default to true for backwards compatibility
                 blockquotes: true, // Default to true for backwards compatibility
+                task_list_items: true,
                 strict,
                 stern: false,
                 heading_line_length: None,
@@ -688,6 +713,13 @@ impl Rule for MD013LineLength {
                 if let Some(blockquotes) = obj.get("blockquotes").and_then(serde_json::Value::as_bool) {
                     config.blockquotes = blockquotes;
                 }
+                if let Some(task_list_items) = obj
+                    .get("task_list_items")
+                    .or_else(|| obj.get("task-list-items"))
+                    .and_then(serde_json::Value::as_bool)
+                {
+                    config.task_list_items = task_list_items;
+                }
                 if let Some(strict) = obj.get("strict").and_then(serde_json::Value::as_bool) {
                     config.strict = strict;
                 }
@@ -992,6 +1024,7 @@ impl Rule for MD013LineLength {
                         && ctx.line_info(line_number).is_some_and(|info| info.in_code_block))
                     || (!effective_config.tables && table_lines_set.contains(&line_number))
                     || (!effective_config.math_blocks && self.line_is_display_math(line_number, ctx, &effective_config))
+                    || is_exempt_task_item(ctx, &effective_config, line_number)
                     || ctx.line_info(line_number).is_some_and(|info| info.in_html_block)
                     || ctx.line_info(line_number).is_some_and(|info| info.in_html_comment)
                     || ctx.line_info(line_number).is_some_and(|info| info.in_esm_block)
@@ -2179,6 +2212,14 @@ impl MD013LineLength {
                 // Keep reporting the excessive line, but do not offer a fix
                 // whose replacement would split a Gherkin step across lines.
                 pw.fix = None;
+            }
+            // Wrapping a task, or joining lines onto it, changes what a task
+            // plugin reads from its line. The line warnings stand.
+            if affected_lines
+                .clone()
+                .any(|line_number| is_exempt_task_item(ctx, config, line_number))
+            {
+                continue;
             }
             if affected_lines.clone().any(|line_number| {
                 let idx = line_number - 1;
