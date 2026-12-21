@@ -171,6 +171,7 @@ MD033 correctly ignores Templater plugin syntax (not flagged as inline HTML):
 
 | Rule  | Standard Behavior              | Obsidian Behavior                                |
 | ----- | ------------------------------ | ------------------------------------------------ |
+| MD013 | Check line length in task items | Skip task items when `task-list-items = false`   |
 | MD018 | Flag `#text` without space     | Allow `#tag` syntax                              |
 | MD028 | Flag blanks between blockquotes| Recognize callout blocks                         |
 | MD033 | Flag inline HTML               | Ignore Templater `<% %>` syntax                  |

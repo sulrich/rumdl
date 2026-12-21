@@ -2461,6 +2461,16 @@
           "type": "boolean",
           "default": false
         },
+        "task-list-items": {
+          "description": "Check task list items (`- [ ] task`) for line length (default: true).\n\nOnly the `obsidian` flavor honors `false`. Obsidian task plugins read a\ntask from a single line, so the line holding the checkbox is then not\nreported, and reflow leaves the item as written.",
+          "type": "boolean",
+          "default": true
+        },
+        "task_list_items": {
+          "description": "Check task list items (`- [ ] task`) for line length (default: true).\n\nOnly the `obsidian` flavor honors `false`. Obsidian task plugins read a\ntask from a single line, so the line holding the checkbox is then not\nreported, and reflow leaves the item as written.",
+          "type": "boolean",
+          "default": true
+        },
         "enable_reflow": {
           "description": "Enable text reflow to wrap long lines (default: false)",
           "type": "boolean",
